@@ -19,6 +19,10 @@
 
 <sub>~390 MB · Java included · <a href="https://github.com/MarcosYH/modelio-mac/releases">All releases</a></sub>
 
+<br><br>
+
+<img src="docs/screenshot.png" width="860" alt="Modelio 6.2 running natively on macOS: class diagram editor">
+
 </div>
 
 ---

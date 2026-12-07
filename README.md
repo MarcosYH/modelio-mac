@@ -1,82 +1,121 @@
-# Modelio pour macOS (Apple Silicon)
+<div align="center">
 
-Fabrique une application **Modelio.app native pour Mac M1/M2/M3/M4** à partir de la
-dernière version officielle de [Modelio Open Source](https://github.com/ModelioOpenSource/Modelio),
-qui n'est publiée que pour Windows et Linux.
+<img src="docs/icon.png" width="128" alt="Modelio icon">
 
-- Modelio **6.2.0**, toutes fonctionnalités (Java Designer, SysML, TOGAF…)
-- Java 21 **arm64** embarqué : pas besoin de Rosetta ni d'installer Java
-- Lanceur natif, icône, mode clair forcé
+# Modelio for macOS
 
-## Construire l'application
+**Unofficial native build of [Modelio Open Source](https://github.com/ModelioOpenSource/Modelio) for Apple Silicon Macs**
+
+[![Latest release](https://img.shields.io/github/v/release/MarcosYH/modelio-mac?label=release&color=1f6feb)](https://github.com/MarcosYH/modelio-mac/releases/latest)
+![Platform](https://img.shields.io/badge/macOS-12%2B-black?logo=apple)
+![Architecture](https://img.shields.io/badge/Apple%20Silicon-arm64-555)
+[![License](https://img.shields.io/badge/license-GPL--3.0-green)](LICENSE)
+
+<br>
+
+<a href="https://github.com/MarcosYH/modelio-mac/releases/latest/download/Modelio-macOS-arm64.dmg">
+  <img src="https://img.shields.io/badge/Download%20for%20Mac-Apple%20Silicon-0a84ff?style=for-the-badge&logo=apple&logoColor=white" alt="Download for Mac" height="48">
+</a>
+
+<sub>~390 MB · Java included · <a href="https://github.com/MarcosYH/modelio-mac/releases">All releases</a></sub>
+
+</div>
+
+---
+
+Modelio is an open source modeling tool (UML, BPMN, SysML, TOGAF) with Java code
+generation. Official builds only exist for Windows and Linux. This project
+repackages the official Linux release into a **native macOS app**: no Rosetta,
+no virtual machine, no Java to install.
+
+## Features
+
+- **Latest Modelio** (6.2.0) with all its modules: Java Designer, SysML Architect, TOGAF Architect…
+- **Native on Apple Silicon**: Eclipse SWT Cocoa and launcher for arm64
+- **Self-contained**: bundles Eclipse Temurin JRE 21 (arm64)
+- **Feels like a Mac app**: drag-and-drop install, Dock icon, Launchpad, light theme
+
+## Installation
+
+1. [Download the DMG](https://github.com/MarcosYH/modelio-mac/releases/latest/download/Modelio-macOS-arm64.dmg)
+2. Open it and drag **Modelio** into **Applications**
+3. Launch Modelio from Launchpad or Spotlight
+
+> [!NOTE]
+> The app is not notarized by Apple. On first launch macOS will say it cannot verify
+> the developer: open **System Settings → Privacy & Security** and click **Open Anyway**.
+> You only need to do this once.
+
+**Requirements:** a Mac with Apple Silicon (M1 or later) running macOS 12 Monterey or later.
+
+## Build from source
 
 ```bash
-./build.sh             # crée dist/Modelio.app
-./build.sh --install   # crée l'app et la copie dans /Applications
-```
-
-Le premier build télécharge environ 650 Mo (mis en cache dans `work/downloads/`).
-
-Prérequis : macOS 12+ sur Apple Silicon, `curl`, `unzip` (fournis avec macOS).
-
-## Installer sur un autre Mac
-
-Le dépôt est privé : il faut d'abord être ajouté comme collaborateur.
-
-```bash
-brew install gh                       # si GitHub CLI n'est pas installé
-gh auth login                         # se connecter à son compte GitHub
-gh repo clone MarcosYH/modelio-mac
+git clone https://github.com/MarcosYH/modelio-mac.git
 cd modelio-mac
-./build.sh --install                  # construit l'app et l'installe dans /Applications
+./build.sh --install     # builds dist/Modelio.app and copies it to /Applications
 ```
 
-Modelio apparaît ensuite dans le Launchpad / Spotlight. Comme l'app est construite
-localement, macOS ne la bloque pas (pas d'avertissement Gatekeeper).
+| Option      | Result                                       |
+|-------------|----------------------------------------------|
+| *(none)*    | `dist/Modelio.app`                           |
+| `--dmg`     | also `dist/Modelio-macOS-arm64.dmg`          |
+| `--install` | also copies the app to `/Applications`       |
 
-Pour mettre à jour plus tard : `git pull && ./build.sh --install`.
+The first build downloads about 650 MB (cached in `work/downloads/`).
+An app built locally is not quarantined, so macOS opens it without any warning.
 
-## Comment ça marche
+## How it works
 
-Modelio est une application Eclipse RCP écrite en Java : presque tout est indépendant du système.
-`build.sh` part de la version **Linux** officielle et remplace uniquement les pièces propres au système :
+Modelio is an Eclipse RCP application written in Java, so nearly all of it is
+platform independent. `build.sh` starts from the official Linux release and swaps
+only the platform-specific pieces for their official macOS equivalents:
 
-| Pièce Linux                                   | Remplacée par (source officielle)                              |
-|-----------------------------------------------|----------------------------------------------------------------|
-| JRE 21 Linux x86_64                           | JRE 21 macOS aarch64 (Adoptium Temurin)                         |
-| `org.eclipse.swt.gtk.linux.x86_64` 3.133.0    | `org.eclipse.swt.cocoa.macosx.aarch64` 3.133.0 (même version)   |
-| Lanceur natif GTK                             | Lanceur natif Cocoa aarch64 (Eclipse 4.31)                      |
-| `org.eclipse.e4.ui.swt.gtk`                   | `org.eclipse.e4.ui.workbench.renderers.swt.cocoa`               |
-| `org.eclipse.core.filesystem.linux.x86_64`    | `org.eclipse.core.filesystem.macosx`                            |
-| `org.eclipse.equinox.security.linux`          | `org.eclipse.equinox.security.macosx`                           |
-| `org.eclipse.core.net.linux`                  | (supprimé, pas d'équivalent macOS)                              |
-| `org.modelio.astyle.linux.gtk.x86_64`         | (supprimé, voir limitations)                                    |
+| Linux component                              | macOS replacement                                              |
+|----------------------------------------------|----------------------------------------------------------------|
+| JRE 21 (Linux x86_64)                        | Eclipse Temurin JRE 21 (macOS aarch64)                          |
+| `org.eclipse.swt.gtk.linux.x86_64` 3.133.0   | `org.eclipse.swt.cocoa.macosx.aarch64` 3.133.0 (same version)   |
+| GTK native launcher                          | Cocoa aarch64 native launcher (Eclipse 4.31)                    |
+| `org.eclipse.e4.ui.swt.gtk`                  | `org.eclipse.e4.ui.workbench.renderers.swt.cocoa`               |
+| `org.eclipse.core.filesystem.linux.x86_64`   | `org.eclipse.core.filesystem.macosx`                            |
+| `org.eclipse.equinox.security.linux`         | `org.eclipse.equinox.security.macosx`                           |
+| `org.eclipse.core.net.linux`                 | removed (no macOS equivalent needed)                            |
+| `org.modelio.astyle.linux.gtk.x86_64`        | removed (see known issues)                                      |
 
-La liste des bundles (`configuration/.../bundles.info`) est mise à jour en conséquence.
+Releases are built by [GitHub Actions](.github/workflows/release.yml) on an Apple
+Silicon runner whenever a `v*` tag is pushed.
 
-## Mettre à jour vers une nouvelle version de Modelio
+### Updating to a new Modelio version
 
-1. Changer `MODELIO_VERSION` en haut de `build.sh`.
-2. Regarder la version du SWT GTK dans la nouvelle version Linux
-   (`plugins/org.eclipse.swt.gtk.linux.x86_64_<version>.jar`) et mettre la même dans `SWT_VERSION`.
-3. Si la plateforme Eclipse a changé (version du `org.eclipse.equinox.launcher_*.jar`),
-   mettre à jour `ECLIPSE_REPO` et les noms de bundles associés.
-4. Relancer `./build.sh`.
+1. Set `MODELIO_VERSION` at the top of `build.sh`.
+2. Check the SWT GTK version in the new Linux release
+   (`plugins/org.eclipse.swt.gtk.linux.x86_64_<version>.jar`) and set the same `SWT_VERSION`.
+3. If the Eclipse platform changed (version of `org.eclipse.equinox.launcher_*.jar`),
+   update `ECLIPSE_REPO` and the related bundle names.
+4. Run `./build.sh`, test, then push a tag: `git tag v<version> && git push --tags`.
 
-## Données utilisateur
+## User data
 
-- Projets : `~/modelio/workspace`
-- Configuration et journaux : `~/.modelio/6.2/` (journal : `opensource-cache/data/.metadata/.log`)
+- Projects: `~/modelio/workspace`
+- Settings and logs: `~/.modelio/6.2/` (log file: `opensource-cache/data/.metadata/.log`)
 
-## Limitations connues
+## Known issues
 
-- **astyle** (mise en forme du code généré) : seule la version Linux est fournie par Modelio ;
-  elle est retirée.
-- **JNA 4.5.1** (ancienne bibliothèque) n'a pas de version Apple Silicon : une erreur sans
-  conséquence apparaît dans le journal. JNA 5.14, aussi fourni, fonctionne.
-- Signature *ad hoc* uniquement (usage personnel, pas de notarisation Apple).
+- **astyle** (formatting of generated code) is only shipped for Linux by Modelio and is removed.
+- A harmless error about **JNA 4.5.1** (no Apple Silicon build) appears in the log;
+  JNA 5.14, also bundled, works.
+- The app is signed ad hoc only (not notarized), hence the first-launch warning.
 
-## Licence
+## Disclaimer and licenses
 
-Modelio est distribué sous licence GPL-3.0 par Modeliosoft. Ce dépôt ne contient que des
-scripts de packaging, aucun binaire de Modelio.
+This project is **not affiliated with, endorsed by, or supported by Modeliosoft**.
+"Modelio" is a trademark of Modeliosoft. For official support, use the
+[official Modelio website](https://www.modelio.org/).
+
+- Modelio Open Source: [GPL-3.0](https://github.com/ModelioOpenSource/Modelio/blob/master/LICENSE),
+  source at [ModelioOpenSource/Modelio](https://github.com/ModelioOpenSource/Modelio)
+- Eclipse platform components: EPL-2.0
+- Eclipse Temurin: GPL-2.0 with Classpath Exception
+- Build scripts in this repository: [GPL-3.0](LICENSE)
+
+See [NOTICE.md](NOTICE.md) for details.

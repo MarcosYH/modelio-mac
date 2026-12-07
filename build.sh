@@ -1,35 +1,36 @@
 #!/bin/bash
 # =====================================================================
-# build.sh : fabrique Modelio.app pour macOS Apple Silicon (arm64)
-# à partir de la version officielle Linux de Modelio Open Source.
+# build.sh - Build a native Modelio.app for macOS Apple Silicon (arm64)
+# from the official Modelio Open Source Linux release.
 #
-# Principe : Modelio est une application Eclipse RCP écrite en Java.
-# Seules quelques pièces dépendent du système (affichage SWT, lanceur,
-# Java, fragments système). On les remplace par leurs versions macOS
-# officielles (Eclipse / Adoptium), le reste est réutilisé tel quel.
+# Modelio is an Eclipse RCP application written in Java: almost
+# everything is platform independent. Only a few platform-specific
+# pieces (SWT, native launcher, JRE, system fragments) are replaced
+# with their official macOS aarch64 equivalents (Eclipse / Adoptium).
 #
-# Usage : ./build.sh            -> dist/Modelio.app
-#         ./build.sh --install  -> copie aussi dans /Applications
+# Usage: ./build.sh             -> dist/Modelio.app
+#        ./build.sh --dmg       -> also dist/Modelio-macOS-arm64.dmg
+#        ./build.sh --install   -> also copy the app to /Applications
 # =====================================================================
 set -euo pipefail
 
 # ---------------------------------------------------------------------
-# Versions (à mettre à jour pour une nouvelle version de Modelio)
+# Versions (update these for a new Modelio release, see README)
 # ---------------------------------------------------------------------
 MODELIO_VERSION="6.2.0"
 MODELIO_URL="https://github.com/ModelioOpenSource/Modelio/releases/download/v${MODELIO_VERSION}/Modelio-Open-Source-${MODELIO_VERSION}_64_Linux.tgz"
 
-# Java : même version majeure que le JRE embarqué dans la version Linux
+# Same Java major version as the JRE bundled in the Linux release
 JAVA_MAJOR="21"
 JRE_URL="https://api.adoptium.net/v3/binary/latest/${JAVA_MAJOR}/ga/mac/aarch64/jre/hotspot/normal/eclipse"
 
-# SWT Cocoa : DOIT avoir la même version que le SWT GTK de la version Linux
+# SWT Cocoa MUST match the SWT GTK version of the Linux release
 SWT_VERSION="3.133.0"
 MAVEN="https://repo1.maven.org/maven2/org/eclipse/platform"
 FS_MACOSX_VERSION="1.3.400"
 SECURITY_MACOSX_VERSION="1.102.500"
 
-# Lanceur natif et fragment Cocoa : même plateforme Eclipse que Modelio (4.31)
+# Native launcher and Cocoa fragment: same Eclipse platform as Modelio (4.31)
 ECLIPSE_REPO="https://download.eclipse.org/eclipse/updates/4.31/R-4.31-202402290520"
 EXECUTABLE_ROOT="org.eclipse.equinox.executable_root.cocoa.macosx.aarch64_3.8.2400.v20240213-1244"
 LAUNCHER_FRAGMENT="org.eclipse.equinox.launcher.cocoa.macosx.aarch64_1.2.900.v20240129-1338"
@@ -42,31 +43,42 @@ TMP="$ROOT/work/tmp"
 DIST="$ROOT/dist"
 APP="$DIST/Modelio.app"
 E="$APP/Contents/Eclipse"
+DMG="$DIST/Modelio-macOS-arm64.dmg"
+
+MAKE_DMG=false
+INSTALL=false
+for arg in "$@"; do
+    case "$arg" in
+        --dmg) MAKE_DMG=true ;;
+        --install) INSTALL=true ;;
+        *) echo "Unknown option: $arg"; exit 1 ;;
+    esac
+done
 
 log() { printf "\033[1;34m==>\033[0m %s\n" "$*"; }
 
-# Télécharge une URL dans le cache (une seule fois)
+# Download a URL into the cache (only once)
 fetch() {
     local url="$1" out="$CACHE/$2"
     if [ ! -s "$out" ]; then
-        log "Téléchargement de $2"
+        log "Downloading $2" >&2
         curl -fSL --retry 3 -o "$out.part" "$url"
         mv "$out.part" "$out"
     fi
     echo "$out"
 }
 
-# Lit Bundle-Version dans le MANIFEST d'un jar OSGi
+# Read Bundle-Version from an OSGi jar manifest
 bundle_version() {
     unzip -p "$1" META-INF/MANIFEST.MF | tr -d '\r' | awk '/^Bundle-Version:/ {print $2}'
 }
 
-[ "$(uname -s)" = "Darwin" ] || { echo "Ce script doit tourner sur macOS."; exit 1; }
+[ "$(uname -s)" = "Darwin" ] || { echo "This script must run on macOS."; exit 1; }
 mkdir -p "$CACHE" "$DIST"
 rm -rf "$TMP" && mkdir -p "$TMP"
 
 # ---------------------------------------------------------------------
-# 1. Téléchargements
+# 1. Downloads
 # ---------------------------------------------------------------------
 LINUX_TGZ=$(fetch "$MODELIO_URL" "modelio-${MODELIO_VERSION}-linux.tgz")
 JRE_TGZ=$(fetch "$JRE_URL" "jre-${JAVA_MAJOR}-mac-aarch64.tar.gz")
@@ -78,13 +90,13 @@ LAUNCHER_JAR=$(fetch "$ECLIPSE_REPO/plugins/$LAUNCHER_FRAGMENT.jar" "$LAUNCHER_F
 RENDERERS_JAR=$(fetch "$ECLIPSE_REPO/plugins/$RENDERERS_COCOA.jar" "$RENDERERS_COCOA.jar")
 
 # ---------------------------------------------------------------------
-# 2. Base : la version Linux, sans ses pièces propres à Linux
+# 2. Base: the Linux release, without its Linux-specific pieces
 # ---------------------------------------------------------------------
-log "Extraction de Modelio $MODELIO_VERSION (Linux)"
+log "Extracting Modelio $MODELIO_VERSION (Linux)"
 tar -xzf "$LINUX_TGZ" -C "$TMP"
 SRC=$(find "$TMP" -maxdepth 1 -type d -name "Modelio*" | head -1)
 
-log "Assemblage de Modelio.app"
+log "Assembling Modelio.app"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 mv "$SRC" "$E"
@@ -100,12 +112,12 @@ rm -rf org.eclipse.swt.gtk.linux.x86_64_* \
        org.modelio.astyle.linux.gtk.x86_64_*
 
 # ---------------------------------------------------------------------
-# 3. Pièces macOS
+# 3. macOS pieces
 # ---------------------------------------------------------------------
 BI="$E/configuration/org.eclipse.equinox.simpleconfigurator/bundles.info"
 grep -viE "gtk|linux" "$BI" > "$BI.new"
 
-add_bundle() {   # $1 = jar, $2 = nom symbolique
+add_bundle() {   # $1 = jar, $2 = symbolic name
     local v; v=$(bundle_version "$1")
     cp "$1" "$E/plugins/$2_$v.jar"
     echo "$2,$v,plugins/$2_$v.jar,4,false" >> "$BI.new"
@@ -115,24 +127,23 @@ add_bundle "$FS_JAR"        org.eclipse.core.filesystem.macosx
 add_bundle "$SEC_JAR"       org.eclipse.equinox.security.macosx
 add_bundle "$RENDERERS_JAR" org.eclipse.e4.ui.workbench.renderers.swt.cocoa
 
-# Fragment du lanceur : décompressé (il contient la bibliothèque native)
+# Launcher fragment: unpacked (it contains the native library)
 mkdir -p "$E/plugins/$LAUNCHER_FRAGMENT"
 unzip -q "$LAUNCHER_JAR" -d "$E/plugins/$LAUNCHER_FRAGMENT"
 echo "org.eclipse.equinox.launcher.cocoa.macosx.aarch64,${LAUNCHER_FRAGMENT##*_},plugins/$LAUNCHER_FRAGMENT/,4,false" >> "$BI.new"
 mv "$BI.new" "$BI"
 
-# Java 21 pour Apple Silicon
-log "Installation du JRE $JAVA_MAJOR (arm64)"
+log "Installing JRE $JAVA_MAJOR (arm64)"
 mkdir -p "$TMP/jre" && tar -xzf "$JRE_TGZ" -C "$TMP/jre"
 mv "$(find "$TMP/jre" -maxdepth 1 -type d -name "jdk*" | head -1)" "$E/jre"
 
-# Lanceur natif Eclipse (arm64)
+# Native Eclipse launcher (arm64)
 unzip -q "$EXEC_ZIP" -d "$TMP/exec"
 cp "$TMP/exec/Eclipse.app/Contents/MacOS/launcher" "$APP/Contents/MacOS/modelio"
 chmod +x "$APP/Contents/MacOS/modelio"
 
 # ---------------------------------------------------------------------
-# 4. Configuration : modelio.ini, Info.plist, icône
+# 4. Configuration: modelio.ini, Info.plist, icon, licenses
 # ---------------------------------------------------------------------
 STARTUP=$(cd "$E/plugins" && ls org.eclipse.equinox.launcher_*.jar | head -1)
 cat > "$E/modelio.ini" <<EOF
@@ -157,7 +168,7 @@ cat > "$APP/Contents/Info.plist" <<EOF
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-  <!-- Force le mode clair (Modelio n'est pas prévu pour le mode sombre) -->
+  <!-- Force light mode: Modelio is not designed for macOS dark mode -->
   <key>NSRequiresAquaSystemAppearance</key><true/>
   <key>CFBundleExecutable</key><string>modelio</string>
   <key>CFBundleName</key><string>Modelio</string>
@@ -168,7 +179,8 @@ cat > "$APP/Contents/Info.plist" <<EOF
   <key>CFBundleVersion</key><string>$MODELIO_VERSION</string>
   <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleDevelopmentRegion</key><string>fr</string>
+  <key>CFBundleDevelopmentRegion</key><string>en</string>
+  <key>LSApplicationCategoryType</key><string>public.app-category.developer-tools</string>
   <key>LSMinimumSystemVersion</key><string>12.0</string>
   <key>LSArchitecturePriority</key><array><string>arm64</string></array>
   <key>NSHighResolutionCapable</key><true/>
@@ -176,7 +188,7 @@ cat > "$APP/Contents/Info.plist" <<EOF
 </plist>
 EOF
 
-log "Création de l'icône"
+log "Creating icon"
 APP_UI_JAR=$(ls "$E"/plugins/org.modelio.app.ui_*.jar | head -1)
 unzip -p "$APP_UI_JAR" images/modelio256x256.png > "$TMP/icon.png"
 ICONSET="$TMP/Modelio.iconset"; mkdir -p "$ICONSET"
@@ -186,20 +198,38 @@ for s in 16 32 128 256 512; do
 done
 iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/Modelio.icns"
 
+# GPL-3.0: ship the license and say where the corresponding source is
+cp "$ROOT/LICENSE" "$APP/Contents/Resources/LICENSE.txt"
+cp "$ROOT/NOTICE.md" "$APP/Contents/Resources/NOTICE.md"
+
 # ---------------------------------------------------------------------
-# 5. Finalisation : quarantaine et signature locale (ad hoc)
+# 5. Finalize: clear quarantine, ad hoc signature
 # ---------------------------------------------------------------------
-log "Signature ad hoc"
-chmod -R u+w "$APP"     # certains fichiers du JRE sont en lecture seule
+log "Ad hoc signing"
+chmod -R u+w "$APP"     # some JRE files are read-only
 xattr -cr "$APP"
 codesign --force --sign - "$APP/Contents/MacOS/modelio"
 codesign --force --sign - "$APP" 2>/dev/null || true
-rm -rf "$TMP"
 
-if [ "${1:-}" = "--install" ]; then
-    log "Installation dans /Applications"
+if $MAKE_DMG; then
+    log "Creating $(basename "$DMG")"
+    STAGE="$TMP/dmg"; mkdir -p "$STAGE"
+    cp -R "$APP" "$STAGE/"
+    ln -s /Applications "$STAGE/Applications"
+    cp "$ROOT/LICENSE" "$STAGE/LICENSE.txt"
+    cp "$ROOT/NOTICE.md" "$STAGE/NOTICE.md"
+    rm -f "$DMG"
+    hdiutil create -volname "Modelio $MODELIO_VERSION" -srcfolder "$STAGE" \
+        -fs HFS+ -format ULMO -ov "$DMG" >/dev/null
+fi
+
+if $INSTALL; then
+    log "Installing to /Applications"
     rm -rf /Applications/Modelio.app
     cp -R "$APP" /Applications/
 fi
 
-log "Terminé : $APP"
+rm -rf "$TMP"
+log "Done: $APP"
+$MAKE_DMG && log "DMG:  $DMG"
+exit 0

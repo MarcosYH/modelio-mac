@@ -1,0 +1,5 @@
+# Téléchargements et fichiers temporaires du build
+work/
+# Application générée (plus de 500 Mo : on la reconstruit avec ./build.sh)
+dist/
+.DS_Store

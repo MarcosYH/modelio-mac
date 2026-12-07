@@ -19,6 +19,23 @@ Le premier build télécharge environ 650 Mo (mis en cache dans `work/downloads/
 
 Prérequis : macOS 12+ sur Apple Silicon, `curl`, `unzip` (fournis avec macOS).
 
+## Installer sur un autre Mac
+
+Le dépôt est privé : il faut d'abord être ajouté comme collaborateur.
+
+```bash
+brew install gh                       # si GitHub CLI n'est pas installé
+gh auth login                         # se connecter à son compte GitHub
+gh repo clone MarcosYH/modelio-mac
+cd modelio-mac
+./build.sh --install                  # construit l'app et l'installe dans /Applications
+```
+
+Modelio apparaît ensuite dans le Launchpad / Spotlight. Comme l'app est construite
+localement, macOS ne la bloque pas (pas d'avertissement Gatekeeper).
+
+Pour mettre à jour plus tard : `git pull && ./build.sh --install`.
+
 ## Comment ça marche
 
 Modelio est une application Eclipse RCP écrite en Java : presque tout est indépendant du système.
